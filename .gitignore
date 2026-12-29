@@ -1,0 +1,11 @@
+*.gguf
+*.db
+*.db-*
+*.key
+*.pem
+account.ok
+installed.txt
+webui08/
+data/
+ARCHIVE/
+*.zip
