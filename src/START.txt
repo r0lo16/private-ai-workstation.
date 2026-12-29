@@ -1,0 +1,56 @@
+Private AI Tray 1.2 | Context verification
+Run AI-08\Check-Context.ps1 before switching versions for a read-only check.
+It reports the API listener PID, creation time, requested profile if available
+and the context argument. It does not show keys or full command lines.
+Stop the previous session from its own controller, confirm both ports are
+free and exit the old tray app. Extract all files into a separate folder.
+The new tray uses Long (32,768) until you select a different profile.
+A selection saves only LastProfile under HKCU\Software\PrivateAITray.
+The controller checks /props against the selected context before starting
+the UI. A mismatch stops the new session. Check active context reads the
+current process arguments. No automatic startup or chat history changes.
+To revert, stop this session, exit the icon and run the previous app.
+
+Menu changes in 1.1
+Only actions available in the current state are shown. Click the status
+heading for GPU and port information. Select a profile before starting.
+Start AI and open chat opens your browser once the local panel is ready.
+Start AI keeps the browser closed until you select Open chat.
+During setup, close PowerShell after the check or installation completes.
+During the first password prompt, canceling may wait for console input.
+After stopping, check the idle status before changing profiles.
+
+PRIVATE AI TRAY  |  English edition 1.2  |  Windows 11 x64
+
+Switching from the Polish edition
+Stop your current AI session, wait for VRAM recovery, then exit the tray app.
+Extract this folder separately. Keep the included AI-08 folder next to
+PrivateAI.exe. Both editions use the same local installation and account.
+Only run one edition at a time. No reinstall is needed if setup is complete.
+
+Getting started
+1. Run PrivateAI.exe as a regular Windows user. It is unsigned. Keep Windows
+   security features on. The C# source is included. This app does not set
+   itself to start with Windows. It requires .NET Framework 4.8, PowerShell
+   7.5+ x64 in Program Files and the existing AI-05/AI-06 setup on D:.
+2. Click the power symbol near the clock. Check hidden icons if needed.
+3. Choose Check readiness. If setup is missing, choose Check installation
+   requirements first, then Install Open WebUI during an NSM research break.
+   Close each check or installer window after it finishes.
+4. Choose Profile and Start AI. Confirm that NSM research will stay paused.
+   For an initial setup, set a password twice in PowerShell. Keep that window
+   open until shutdown. Later sessions run in the background.
+5. Green means chat is ready. Click Open chat and sign in as admin@example.com.
+   If a saved language overrides English, choose English in WebUI settings.
+   You can still chat in Polish or any other language the model supports.
+6. Before gaming, finish your request and choose Stop AI for gaming. Closing
+   the browser tab leaves AI running. Wait for shutdown confirmation.
+   Use GPU and port status to verify both ports are free and check VRAM.
+   Yellow means busy. Red means check session and GPU. White means no session
+   managed by this icon. Other GPU applications can remain active.
+7. Exit closes the tray app. If you have an active session, confirm shutdown.
+   The tray controls only sessions it started. Stop separately launched sessions
+   in their own controllers. See AI-08/README.md for manual operation.
+
+Optional local build from Windows PowerShell in this folder
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /codepage:65001 /out:PrivateAI-local.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll PrivateAI.cs
