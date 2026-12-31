@@ -6,13 +6,21 @@ Designed to keep everything on `127.0.0.1`, verify runtime integrity before star
 
 ---
 
+## Project status
+
+**1.2.1-dev2 is an unsigned development build.** The current maximum profile is Long (32,768 tokens). Larger contexts remain experimental and have not been tested here.
+
+- [Development notes, test evidence and the proposed context experiment](docs/AI-11/DEV2.md)
+- [Manual operation and shutdown diagnostics](src/AI-08/README.md)
+- [Long conversation guide](LONG_CHAT_GUIDE.md)
+
 ## Features
 
-- **100% Local & Private** — Runs exclusively on loopback (`127.0.0.1`). No cloud APIs, no telemetry, no remote exposure.
+- **Local endpoints** — Both listeners must bind to `127.0.0.1`. Offline settings do not enforce a system-wide egress policy.
 - **Three Context Profiles** — Switch between `Fast` (`8,192`), `Standard` (`16,384`), and `Long` (`32,768`) tokens.
 - **Integrity & Security Checks** — Verifies SHA-256 hashes of the model and engine files, generates a fresh per-session `LLAMA_API_KEY`, and enforces `HTTP 401` on unauthenticated `/tokenize` requests.
 - **Effective Context Verification** — Queries authenticated `GET /props` (`default_generation_settings.n_ctx`) and aborts startup if the reported context does not match the requested profile.
-- **Clean GPU Shutdown** — Stops only the process owned by its controller and checks that VRAM recovers within a `512 MiB` tolerance.
+- **Clean GPU Shutdown** — Requires an operator request, confirmed process shutdown, free ports and three consecutive free VRAM readings within `512 MiB` of baseline or higher.
 - **Read-Only Audit Tool** — Includes `Audit-PrivateAI.ps1` to inspect running tray build, file hashes against `reference.json`, listener ownership, and `--ctx-size` without modifying the system or leaking secrets.
 
 ---
@@ -36,9 +44,9 @@ PrivateAI.exe (WinForms, .NET Framework 4.8)
 ## Requirements
 
 - **OS:** Windows 11 Pro x64
-- **Shell:** PowerShell 7.2+ (7.5+ recommended for `Audit-PrivateAI.ps1`)
+- **Shell:** PowerShell 7 x64 (7.2+ for sessions, 7.5+ for installation and audit)
 - **Runtime:** .NET Framework 4.8 (for `PrivateAI.exe`)
-- **GPU:** NVIDIA GPU with CUDA support (tested on RTX 5070 Ti, 16 GiB VRAM)
+- **GPU:** One RTX 5070 Ti (16 GiB VRAM). The current profile requires D: on NVMe disk 1, partition 2, NTFS and the existing AI-05 layout.
 - **Minimum Free VRAM at Startup:** `11,264 MiB`
 
 ---
@@ -55,6 +63,23 @@ Tested on **Ryzen 7 5700X · 64 GiB RAM · RTX 5070 Ti (16 GiB VRAM)**:
 
 ---
 
+## 1.2.1-dev2 development build
+
+Keep the entire matching AI-08 folder next to the newly built EXE. The original EN 1.2 audit manifest remains a historical baseline. Changed files and the new EXE will differ. A local development build is unsigned and has not been validated on the GPU.
+
+From the repository root in PowerShell 7 on Windows run
+
+```powershell
+./tests/Test-Profiles.ps1
+Invoke-Pester ./tests/Session.Tests.ps1
+Invoke-Pester ./tests/Diagnostics.Tests.ps1
+./Build-Tray.ps1
+```
+
+The build creates a new directory under artifacts and does not install or start anything. The controller attaches both children to a private Windows job immediately after startup. A controller crash between process creation and attachment can still leave an unowned child. Check both ports and GPU independently before resuming research. Engine output is drained without retaining raw logs. The latest bounded shutdown report is described in the [diagnostic guide](src/AI-08/README.md#121-dev2-diagnostics).
+
+Stop a tray session from its own icon. For console operation use the exact session-specific command printed by the controller. See [manual operation](src/AI-08/README.md).
+
 ## Usage
 
 ### 1. Tray Application
@@ -67,7 +92,7 @@ Launch `PrivateAI.exe` from its release folder (with the companion `AI-08/` fold
 To inspect the current installation and active listeners without changing anything:
 
 ```powershell
-pwsh -NoProfile -File .\Codex-PrivateAI\Audit-PrivateAI.ps1
+pwsh -NoProfile -File .\audit\Audit-PrivateAI.ps1
 ```
 
 Checks:
@@ -89,4 +114,4 @@ Checks:
 
 ## License
 
-Add your preferred license (e.g., MIT) before publishing.
+[MIT](LICENSE).

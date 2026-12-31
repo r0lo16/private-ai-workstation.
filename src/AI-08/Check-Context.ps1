@@ -11,3 +11,19 @@ $controller=Get-CimInstance Win32_Process -Filter "ProcessId=$($server.ParentPro
 $profileName='unknown'
 if ($controller.Name -eq 'pwsh.exe' -and $controller.CreationDate -le $server.CreationDate -and $controller.CommandLine -match 'Start-PrivateAI\.ps1' -and $controller.CommandLine -match '-Profile\s+"?(Fast|Standard|Long)\b') { $profileName=$Matches[1] }
 "Port 18089 | PID $($server.ProcessId) | started $($server.CreationDate.ToString('yyyy-MM-dd HH:mm:ss')) | requested $profileName | --ctx-size $ctx"
+$verified='unknown'
+$map=$view=$process=$null
+try {
+    $process=[Diagnostics.Process]::GetProcessById($server.ProcessId)
+    $access=[IO.MemoryMappedFiles.MemoryMappedFileAccess]::Read
+    $map=[IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting("Local\PAW121-Context-$($server.ProcessId)",[IO.MemoryMappedFiles.MemoryMappedFileRights]::Read)
+    $view=$map.CreateViewAccessor(0,24,$access)
+    $actual=$view.ReadInt32(16)
+    if ($view.ReadInt32(20) -eq 121 -and $view.ReadInt64(0) -eq $process.StartTime.ToFileTimeUtc() -and
+        $controller -and $controller.ProcessId -eq $view.ReadInt32(8) -and $controller.CreationDate -le $server.CreationDate -and
+        $actual -in 8192,16384,32768 -and $view.ReadInt32(12) -eq $actual -and "$actual" -eq $ctx -and !$process.HasExited) {
+        $verified=$actual
+    }
+} catch { $verified='unknown' }
+finally { foreach ($item in @($view,$map,$process)) { if ($item) { $item.Dispose() } } }
+"Controller-reported n_ctx at startup: $verified (not a live API query)"

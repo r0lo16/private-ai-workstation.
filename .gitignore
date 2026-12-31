@@ -9,3 +9,5 @@ webui08/
 data/
 ARCHIVE/
 *.zip
+.session-key
+/artifacts/

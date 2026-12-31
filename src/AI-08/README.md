@@ -38,16 +38,40 @@ Protect the data folder D:\private-ai-workstation\webui08\data and its backups.
 
 ## Shutdown
 
-Finish generation. In a second PowerShell window in this folder, run the stop
-command only after confirming which controller is active. The manual stop
-script shares a signal with earlier Private AI controllers.
+Finish generation. Stop tray sessions from the owning tray icon. For a console
+session, copy the exact command printed by the controller into a second PowerShell
+window in this folder. Replace the placeholder with that session's ID.
 
-    pwsh -NoProfile -File .\Stop-PrivateAI.ps1
+    pwsh -NoProfile -File .\Stop-PrivateAI.ps1 -SessionId <session-id>
 
-Wait for PANEL STOP OK and STOP OK. Check ports and GPU before resuming NSM.
+Acknowledgement only confirms receipt. Wait for STOP OK in the original console.
+If shutdown fails, verify processes, ports and GPU before resuming NSM.
+The controller requires three consecutive readings no more than 512 MiB
+below its pre-launch free VRAM. A forced panel shutdown requires investigation.
 
     Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 18089,18090
     nvidia-smi --query-gpu=memory.free --format=csv
 
 After shutdown, you can return to the previous edition or AI-07D.
 Back up local data only with both processes stopped.
+
+## 1.2.1-dev2 diagnostics
+
+After a session that launched the engine, check the Tray status and
+`D:\private-ai-workstation\webui08\PrivateAI-dev2-last.json`. This file
+is replaced on shutdown, with a 16 KiB limit. Verify StartedUtc and ControllerPid
+before relying on it. If the controller crashes or writing fails, the previous
+report may remain. A leftover .pending file blocks publication until reviewed.
+
+The report records fixed status codes, timestamps, PIDs and memory statistics.
+It excludes prompts, command lines, API keys, passwords and raw process logs.
+BeforeGpu, ReadyGpu and AfterGpu are best-effort Windows snapshots of up to
+16 PIDs with the most dedicated GPU memory across adapters. Missing counters
+produce null. PID reuse and shared allocations limit attribution. These values
+do not establish the cause of a deficit.
+
+ENGINE_STOPPED and JOB_EMPTY describe process cleanup. VRAM_RECOVERY_TIMEOUT
+means fewer than three consecutive samples met the threshold before timeout.
+VRAM_READ_FAILED means sampling failed. AfterMiB is the last successful sample
+or -1 when unavailable. The 512 MiB tolerance remains unchanged. Keep research
+paused if any check fails. Do not terminate unrelated processes.

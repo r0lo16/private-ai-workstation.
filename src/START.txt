@@ -1,4 +1,4 @@
-Private AI Tray 1.2 | Context verification
+Private AI Tray 1.2.1-dev2 | Shutdown diagnostics
 Run AI-08\Check-Context.ps1 before switching versions for a read-only check.
 It reports the API listener PID, creation time, requested profile if available
 and the context argument. It does not show keys or full command lines.
@@ -8,8 +8,8 @@ The new tray uses Long (32,768) until you select a different profile.
 A selection saves only LastProfile under HKCU\Software\PrivateAITray.
 The controller checks /props against the selected context before starting
 the UI. A mismatch stops the new session. Check active context reads the
-current process arguments. No automatic startup or chat history changes.
-To revert, stop this session, exit the icon and run the previous app.
+current process arguments and the controller snapshot when available. No automatic startup or chat history changes.
+Keep each release separate. Verify shutdown and back up data before switching.
 
 Menu changes in 1.1
 Only actions available in the current state are shown. Click the status
@@ -20,7 +20,7 @@ During setup, close PowerShell after the check or installation completes.
 During the first password prompt, canceling may wait for console input.
 After stopping, check the idle status before changing profiles.
 
-PRIVATE AI TRAY  |  English edition 1.2  |  Windows 11 x64
+PRIVATE AI TRAY  |  English edition 1.2.1-dev2  |  Windows 11 x64
 
 Switching from the Polish edition
 Stop your current AI session, wait for VRAM recovery, then exit the tray app.
@@ -54,3 +54,8 @@ Getting started
 
 Optional local build from Windows PowerShell in this folder
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /codepage:65001 /out:PrivateAI-local.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll PrivateAI.cs
+
+Use the matching dev2 Tray and AI-08 folder together. Exit the previous idle
+tray manually before switching. Never run two versions simultaneously.
+A VRAM timeout keeps the warning visible even after both processes exit.
+See AI-08/README.md for the diagnostic file and limitations.
