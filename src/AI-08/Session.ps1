@@ -1,5 +1,5 @@
-function Get-ProfileContext([ValidateSet('Fast','Standard','Long')][string]$Name) {
-    return @{Fast=8192;Standard=16384;Long=32768}[$Name]
+function Get-ProfileContext([ValidateSet('Fast','Standard','Long','Extended','Advanced','Ultra')][string]$Name) {
+    return @{Fast=8192;Standard=16384;Long=32768;Extended=65536;Advanced=98304;Ultra=131072}[$Name]
 }
 
 function Confirm-Context($Props, [int]$Expected) {
@@ -38,4 +38,12 @@ function Wait-VramRecovery([int]$Baseline, [int]$TimeoutSeconds=58, $Report=$nul
         Start-Sleep -Seconds 1
     } while ($clock.Elapsed.TotalSeconds -lt $TimeoutSeconds)
     throw 'VRAM recovery unconfirmed. Keep research paused.'
+}
+
+function Assert-ProfileMemory([int]$Context,[int]$FreeMiB,[switch]$Loaded) {
+    if ($Loaded -and $Context -lt 65536) { return }
+    $minimum=if ($Loaded) { 2048 } elseif ($Context -eq 131072) { 12288 } else { 11264 }
+    if ($FreeMiB -lt $minimum) {
+        throw "Insufficient free VRAM ($FreeMiB MiB). At least $minimum MiB required."
+    }
 }

@@ -10,7 +10,7 @@ function Assert-Equal($Actual, $Expected, [string]$Name) {
 }
 
 . "$PSScriptRoot/../src/AI-08/Session.ps1"
-foreach ($case in @{Fast=8192;Standard=16384;Long=32768}.GetEnumerator()) {
+foreach ($case in @{Fast=8192;Standard=16384;Long=32768;Extended=65536;Advanced=98304;Ultra=131072}.GetEnumerator()) {
     $ctx=Get-ProfileContext $case.Key
     Assert-Equal $ctx $case.Value "Profile $($case.Key)"
     $props=@{default_generation_settings=@{n_ctx=[long]$ctx}}

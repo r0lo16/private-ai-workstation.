@@ -1,0 +1,16 @@
+TEST A2 — Samodzielny audyt poprzedniej odpowiedzi
+
+Wróć do mojego pierwotnego zadania o wyborze profilu kontekstu i Twojego raportu z testu A. Oceń własną odpowiedź jak niezależny recenzent techniczny. Dane i ograniczenia z pierwotnego zadania mają pierwszeństwo przed raportem.
+
+Jeżeli nie widzisz pierwotnego zadania albo raportu, zatrzymaj się i poproś o brakujący materiał. Nie uzupełniaj go z pamięci. Nie korzystaj z internetu, nie uruchamiaj kodu ani narzędzi. Gdy brakuje informacji, wpisz „BRAK DANYCH”.
+
+1. Oblicz wyniki od początku. Pokaż wzory, podstawienia i końcowe wyniki. Zaokrąglaj dopiero na końcu. Uwzględnij wszystkie wartości wymagane w pierwotnym zadaniu.
+2. Sprawdź każdy profil osobno wobec każdego ograniczenia. W jednej tabeli podaj wartości, wynik każdego warunku i decyzję końcową. Uzasadnij wybór największego dopuszczalnego profilu.
+3. Zweryfikuj prognozy dla wszystkich wymaganych rozmiarów kontekstu. Podaj punkt odniesienia, krok, wzór i ograniczenia metody.
+4. Porównaj cały raport z treścią zadania, łącznie z nagłówkiem i podsumowaniem. Oddziel dane źródłowe, wyniki obliczeń, prognozy i twierdzenia bez podstaw. Oceń, co można ustalić o jakości odpowiedzi modelu.
+5. Przejrzyj poprzednią funkcję select_safe_context_profile(profiles_data, constraints). Samodzielnie dobierz przypadki brzegowe. Pokaż konkretne przykłady wejścia i skutki wykrytych usterek.
+6. Dostarcz kompletną poprawioną funkcję zachowującą nazwę, argumenty i strukturę wyniku dla poprawnych danych. Określ zasady walidacji. Rozróżnij błędne dane od poprawnych danych bez dopuszczalnego profilu.
+7. W tym samym bloku Python umieść minimum 10 różnych metod testowych unittest z konkretnymi asercjami. Testy mają sprawdzać poprawioną funkcję. Użyj wyłącznie biblioteki standardowej. Nie deklaruj wykonania testów ani ich zaliczenia.
+8. Zakończ tabelą wykrytych błędów. Dla każdego podaj miejsce w raporcie A, pierwotną wartość lub twierdzenie, poprawkę i uzasadnienie. Sprawdź, czy wykonałeś wszystkie punkty pierwotnego zadania.
+
+Odpowiedz po polsku. Kod, komentarze i komunikaty programu napisz po angielsku. Pisz zwięźle. Nie powtarzaj całego zadania. Zamknij blok kodu i na samym końcu odpowiedzi wpisz osobny wiersz KONIEC TESTU A2.

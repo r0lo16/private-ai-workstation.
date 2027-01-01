@@ -7,6 +7,35 @@ Describe 'Private AI session safety' {
         $child=@{HasExited=$false}
         $trayParent=@{HasExited=$false}
     }
+    It 'accepts all six profiles in the controller and maps them in menu order' {
+        $command=Get-Command "$PSScriptRoot/../src/AI-08/Start-PrivateAI.ps1"
+        $names=($command.Parameters['Profile'].Attributes | Where-Object { $_ -is [Management.Automation.ValidateSetAttribute] }).ValidValues
+        ($names -join ',') | Should Be 'Fast,Standard,Long,Extended,Advanced,Ultra'
+        (($names | ForEach-Object { Get-ProfileContext $_ }) -join ',') | Should Be '8192,16384,32768,65536,98304,131072'
+    }
+    It 'checks memory before and after loading Extended and Advanced' {
+        foreach ($size in 65536,98304) {
+            Assert-ProfileMemory $size 11264
+            Assert-ProfileMemory $size 2048 -Loaded
+            { Assert-ProfileMemory $size 11263 } | Should Throw 'Insufficient free VRAM'
+            { Assert-ProfileMemory $size 2047 -Loaded } | Should Throw 'Insufficient free VRAM'
+        }
+    }
+    It 'requires 12 GiB free before Ultra launch' {
+        Assert-ProfileMemory 131072 12288
+        { Assert-ProfileMemory 131072 12287 } | Should Throw 'Insufficient free VRAM'
+    }
+    It 'requires 2 GiB remaining before Ultra becomes ready' {
+        Assert-ProfileMemory 131072 2048 -Loaded
+        { Assert-ProfileMemory 131072 2047 -Loaded } | Should Throw 'Insufficient free VRAM'
+    }
+    It 'keeps Long at its original startup threshold' {
+        Assert-ProfileMemory 32768 11264
+        { Assert-ProfileMemory 32768 11263 } | Should Throw 'Insufficient free VRAM'
+    }
+    It 'rejects a silent downgrade of Ultra' {
+        { Confirm-Context @{default_generation_settings=@{n_ctx=32768}} 131072 } | Should Throw 'mismatched'
+    }
     AfterEach {
         $stop.Dispose()
         $ack.Dispose()

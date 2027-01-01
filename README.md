@@ -8,16 +8,21 @@ Designed to keep everything on `127.0.0.1`, verify runtime integrity before star
 
 ## Project status
 
-**1.2.1-dev2 is an unsigned development build.** The current maximum profile is Long (32,768 tokens). Larger contexts remain experimental and have not been tested here.
+**1.3.0-dev4 is an unsigned development build.** Ultra (131,072 tokens, FP16 KV) is optional. A single standalone run with 98,329 input tokens left 2,230 MiB free at minimum. Full WebUI validation is pending. Ultra requires 12,288 MiB free at launch and checks for 2,048 MiB before opening the panel. Monitor memory during chat.
 
 - [Development notes, test evidence and the proposed context experiment](docs/AI-11/DEV2.md)
+- [Development paused at 1.3.0-dev4 — measurements, tests and remaining work](docs/AI-13/PROJECT-STATUS.md)
 - [Manual operation and shutdown diagnostics](src/AI-08/README.md)
 - [Long conversation guide](LONG_CHAT_GUIDE.md)
 
 ## Features
 
+- **Thinking and token usage** — Toggle Thinking before launch. The chat status reports remaining capacity after each measured reply. See [limits](src/AI-08/README.md#thinking-and-token-usage).
+
+- **Local document attachments** — Text from PDFs is included in the chat context without a separate embedding model. See [document limits](src/AI-08/README.md#local-document-attachments).
+
 - **Local endpoints** — Both listeners must bind to `127.0.0.1`. Offline settings do not enforce a system-wide egress policy.
-- **Three Context Profiles** — Switch between `Fast` (`8,192`), `Standard` (`16,384`), and `Long` (`32,768`) tokens.
+- **Six Context Profiles** — Switch between `Fast` (`8,192`), `Standard` (`16,384`), `Long` (`32,768`), `Extended` (`65,536`), `Advanced` (`98,304`) and experimental `Ultra` (`131,072`) tokens.
 - **Integrity & Security Checks** — Verifies SHA-256 hashes of the model and engine files, generates a fresh per-session `LLAMA_API_KEY`, and enforces `HTTP 401` on unauthenticated `/tokenize` requests.
 - **Effective Context Verification** — Queries authenticated `GET /props` (`default_generation_settings.n_ctx`) and aborts startup if the reported context does not match the requested profile.
 - **Clean GPU Shutdown** — Requires an operator request, confirmed process shutdown, free ports and three consecutive free VRAM readings within `512 MiB` of baseline or higher.
@@ -63,7 +68,7 @@ Tested on **Ryzen 7 5700X · 64 GiB RAM · RTX 5070 Ti (16 GiB VRAM)**:
 
 ---
 
-## 1.2.1-dev2 development build
+## 1.3.0-dev4 development build
 
 Keep the entire matching AI-08 folder next to the newly built EXE. The original EN 1.2 audit manifest remains a historical baseline. Changed files and the new EXE will differ. A local development build is unsigned and has not been validated on the GPU.
 

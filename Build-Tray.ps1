@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 $compiler="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (!$IsWindows -or !(Test-Path -LiteralPath $compiler)) { throw 'Windows x64 and .NET Framework compiler required.' }
 $src=Join-Path $PSScriptRoot 'src'
-$target=Join-Path $PSScriptRoot ("artifacts/PrivateAI-1.2.1-dev2-"+[guid]::NewGuid().ToString('N'))
+$target=Join-Path $PSScriptRoot ("artifacts/PrivateAI-1.3.0-dev4-"+[guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path "$target/AI-08"
 $files='Check-Context.ps1','Common.ps1','Install-WebUI.ps1','panel.py','README.md','requirements.txt',
     'runtime.json','Diagnostics.ps1','Session.ps1','SessionJob.cs','Start-PrivateAI.ps1','Stop-PrivateAI.ps1','WebUI.ps1'

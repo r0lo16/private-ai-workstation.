@@ -46,7 +46,7 @@ function Start-Panel {
         $job.Attach($ui)
         $outTask=$ui.StandardOutput.BaseStream.CopyToAsync([IO.Stream]::Null)
         $errTask=$ui.StandardError.BaseStream.CopyToAsync([IO.Stream]::Null)
-        $secrets=@{token=$token}
+        $secrets=@{token=$token;context=$actual;thinking=[bool]$Thinking}
         if ($password) { $secrets.password=[Net.NetworkCredential]::new('',$password).Password }
         $ui.StandardInput.WriteLine(($secrets | ConvertTo-Json -Compress))
         $ui.StandardInput.Flush()
@@ -74,6 +74,7 @@ function Start-Panel {
                 Assert-Owner
                 Assert-PanelOwner
                 if (!(Test-Entry "$base\account.ok")) { Write-Exclusive "$base\account.ok" ([byte[]]@(1)) }
+                if ($ctx -ge 65536) { Assert-ProfileMemory $ctx (Get-FreeVRAM) -Loaded }
                 $report.ReadyGpu=Get-GpuSnapshot
                 $report.Session='SESSION_FAILED'
                 $ready=$true

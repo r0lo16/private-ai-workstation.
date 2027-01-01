@@ -1,4 +1,4 @@
-Private AI Tray 1.2.1-dev2 | Shutdown diagnostics
+Private AI Tray 1.3.0-dev4 | Shutdown diagnostics
 Run AI-08\Check-Context.ps1 before switching versions for a read-only check.
 It reports the API listener PID, creation time, requested profile if available
 and the context argument. It does not show keys or full command lines.
@@ -20,7 +20,7 @@ During setup, close PowerShell after the check or installation completes.
 During the first password prompt, canceling may wait for console input.
 After stopping, check the idle status before changing profiles.
 
-PRIVATE AI TRAY  |  English edition 1.2.1-dev2  |  Windows 11 x64
+PRIVATE AI TRAY  |  English edition 1.3.0-dev4  |  Windows 11 x64
 
 Switching from the Polish edition
 Stop your current AI session, wait for VRAM recovery, then exit the tray app.
@@ -55,7 +55,12 @@ Getting started
 Optional local build from Windows PowerShell in this folder
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /codepage:65001 /out:PrivateAI-local.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll PrivateAI.cs
 
-Use the matching dev2 Tray and AI-08 folder together. Exit the previous idle
+Use the matching 1.3.0-dev4 Tray and AI-08 folder together. Exit the previous idle
 tray manually before switching. Never run two versions simultaneously.
 A VRAM timeout keeps the warning visible even after both processes exit.
 See AI-08/README.md for the diagnostic file and limitations.
+
+Extended (65,536) and Advanced (98,304) are available in Profile.
+Ultra (131,072 tokens) is experimental. Select it from Profile before manual
+start. It requires 12,288 MiB free before launch and 2,048 MiB at readiness.
+Watch GPU usage during chat. Return to Long if headroom is low.

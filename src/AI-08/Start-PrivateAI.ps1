@@ -1,7 +1,7 @@
 #requires -Version 7.2
 [CmdletBinding(SupportsShouldProcess)]
-param([switch]$Apply,[switch]$ResearchIdle,
-    [ValidateSet('Fast','Standard','Long')][string]$Profile='Long')
+param([switch]$Apply,[switch]$ResearchIdle,[switch]$Thinking,
+    [ValidateSet('Fast','Standard','Long','Extended','Advanced','Ultra')][string]$Profile='Long')
 . "$PSScriptRoot/Session.ps1"
 . "$PSScriptRoot/Diagnostics.ps1"
 $ctx = Get-ProfileContext $Profile
@@ -58,12 +58,12 @@ if ($modelHash -ne 'dc2a39aef291f91a9116ad214058da0d86eb648743a124bd8c333787c4b9
 }
 if (@(Get-Listeners).Count) { throw "Port $port is in use. No processes were stopped." }
 $free = Get-FreeVRAM
-if ($free -lt 11264) { throw "Insufficient free VRAM ($free MiB). At least 11264 MiB required." }
+Assert-ProfileMemory $ctx $free
 . "$PSScriptRoot/WebUI.ps1"
 $base="$Root\webui08"
 $python=Test-PanelInstall
 $password=$null
-"PLAN OK | free $free MiB | 127.0.0.1:$port | profile $Profile | context $ctx | Open WebUI 127.0.0.1:18090"
+"PLAN OK | free $free MiB | 127.0.0.1:$port | profile $Profile | context $ctx | thinking $([bool]$Thinking) | Open WebUI 127.0.0.1:18090"
 if (!$Apply -or !$PSCmdlet.ShouldProcess($exe,'Start local WebUI and model')) { return }
 
 if (!(Test-Entry "$base\account.ok")) {
@@ -87,7 +87,7 @@ $resultMap=$null
 try {
     if ($env:PAW_TRAY_ID -match '^[a-f0-9]{32}$') {
         $channel="Local\PAW08-$($env:PAW_TRAY_ID)"
-        $resultMap=[IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting("$channel-dev2")
+        $resultMap=[IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting("$channel-dev4")
         $stop=[Threading.EventWaitHandle]::OpenExisting("$channel-stop")
         $openRequest=[Threading.EventWaitHandle]::OpenExisting("$channel-open")
         $canceled=[Threading.EventWaitHandle]::OpenExisting("$channel-canceled")
@@ -115,17 +115,21 @@ try {
     }
     $token = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
     $psi.Environment['LLAMA_API_KEY'] = $token
+    $budget=if ($Thinking) { '-1' } else { '0' }
     foreach ($arg in @('--model',$model,'--alias','private-qwen','--host','127.0.0.1','--port',"$port",
          '--ctx-size',"$ctx",'--parallel','1','--device','CUDA0','--gpu-layers','all','--fit','off',
-        '--log-colors','off','--verbosity','3','--offline','--no-mmproj','--no-ui','--no-agent','--reasoning-budget','0')) {
+        '--log-colors','off','--verbosity','3','--offline','--no-mmproj','--no-ui','--no-agent','--reasoning-budget',$budget)) {
         $psi.ArgumentList.Add($arg)
     }
     if (@(Get-Listeners).Count -or @(Get-PanelSockets).Count) { throw 'Session ports busy.' }
+    if ($ctx -ge 65536) {
+        foreach ($option in '--cache-type-k','f16','--cache-type-v','f16') { $psi.ArgumentList.Add($option) }
+    }
     $report.BeforeGpu=Get-GpuSnapshot
     $free=Get-FreeVRAM
     $report.BeforeMiB=$free
     $report.RequiredMiB=$free-512
-    if ($free -lt 11264) { throw 'Insufficient free VRAM before launch.' }
+    Assert-ProfileMemory $ctx $free
     Assert-SessionActive
     $startup = [Diagnostics.Stopwatch]::StartNew()
     $child = [Diagnostics.Process]::Start($psi)
@@ -188,6 +192,7 @@ try {
     if ($result.choices[0].message.content.Trim() -ne '4') { throw 'Expected the single digit 4.' }
     "INFERENCE OK | answer=4 | output tokens=$($result.usage.completion_tokens)"
     $report.Session='WEBUI_START_FAILED'
+    if ($ctx -ge 65536) { Assert-ProfileMemory $ctx (Get-FreeVRAM) -Loaded }
     Start-Panel
     throw 'Panel returned without a shutdown request.'
 } catch [OperationCanceledException] {

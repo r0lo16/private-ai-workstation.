@@ -20,7 +20,7 @@ function Show-Chain($Item) {
         '  controller=unverified';return
     }
     $requested='unknown/default'
-    if ($parent.CommandLine -match '(?:^|\s)-Profile\s+"?(Fast|Standard|Long)(?=["\s]|$)') {$requested=$Matches[1]}
+    if ($parent.CommandLine -match '(?:^|\s)-Profile\s+"?(Fast|Standard|Long|Extended|Advanced|Ultra)(?=["\s]|$)') {$requested=$Matches[1]}
     $tray=Get-ProcessInfo $parent.ParentProcessId
     $source='other/unknown'
     if ($tray -and $tray.Name -eq 'PrivateAI.exe' -and $tray.CreationDate -le $parent.CreationDate) {$source="Tray PID=$($tray.ProcessId)"}
@@ -29,7 +29,7 @@ function Show-Chain($Item) {
 "Snapshot $(Get-Date -Format o) | read only"
 try {
     $saved=Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\PrivateAITray' -Name LastProfile
-    if ($saved -notin 'Fast','Standard','Long') {$saved='invalid'}
+    if ($saved -notin 'Fast','Standard','Long','Extended','Advanced','Ultra') {$saved='invalid'}
     "LastProfile=$saved"
 } catch { 'LastProfile=absent/unreadable' }
 $running=@(Get-CimInstance Win32_Process -Filter "Name='PrivateAI.exe'" -Property ProcessId,CreationDate,ExecutablePath)
