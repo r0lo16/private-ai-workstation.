@@ -1,60 +1,36 @@
-# Private AI Workstation — lokalny LLM z kontrolą VRAM i oknem kontekstu 32K
+# Private AI Workstation — od 8K do 128K na RTX 5070 Ti
 
-Zbudowałem lokalne stanowisko AI na Windows 11, które pozwala wygodnie korzystać z modelu językowego **bez chmury, bez zewnętrznych API i bez tracenia kontroli nad pamięcią karty graficznej**. Całość działa na loopbacku (`127.0.0.1`), uruchamia się z lekkiej ikony w zasobniku systemowym (Tray) i daje się zatrzymać jednym kliknięciem przed graniem albo innymi zadaniami wymagającymi GPU.
+## Od 32K do 128K na jednej karcie
 
-## Dlaczego to zrobiłem
+Czy na RTX 5070 Ti z 16 GB VRAM warto ustawić 128K na stałe? W moim teście model odnalazł trzy wskazane wartości wśród 98 329 tokenów wejścia. Przy najniższym odczycie pozostało jednak tylko 182 MiB ponad przyjęty próg 2048 MiB. Dlatego do zwykłych rozmów zostawiłem 32K, a 128K oznaczyłem jako eksperymentalne.
 
-Chciałem mieć lokalnego asystenta do pracy nad tekstem, kodem i analizą, który:
-- **nie wysyła danych poza komputer** — model, historia rozmów i konfiguracja zostają lokalnie,
-- **nie zajmuje VRAM bez potrzeby** — w każdej chwili mogę zatrzymać sesję i potwierdzić odzyskanie pamięci GPU,
-- **jest przewidywalny** — kontroler sam weryfikuje integralność plików, autoryzację API i rzeczywisty rozmiar okna kontekstu, zamiast zakładać, że wszystko zadziałało.
+## Jak działa stanowisko
 
-## Jak to działa (architektura)
+Na Windows 11 uruchamiam sesję ręcznie z ikony Tray. PowerShell sprawdza SHA-256 silnika i modelu, właścicieli portów, odrzucenie zapytań bez klucza oraz rozmiar kontekstu zgłaszany przez serwer. llama.cpp udostępnia API na 127.0.0.1:18089, a Open WebUI działa na 127.0.0.1:18090. Po zatrzymaniu kontroler sprawdza zwolnienie portów i powrót wolnej pamięci GPU do poziomu sprzed sesji z tolerancją 512 MiB.
 
-System składa się z czterech prostych warstw:
+W wersji 1.3.0-dev4 mogę wybrać Fast 8K, Standard 16K, Long 32K, Extended 64K, Advanced 96K lub Ultra 128K. Przed startem wybieram też tryb Thinking. Domyślnie jest wyłączony.
 
-1. **Silnik inferencji (`llama.cpp` / `llama-server`)**  
-   Uruchamiany lokalnie na `127.0.0.1` z akceleracją CUDA i wymuszoną autoryzacją API (`LLAMA_API_KEY` generowany losowo dla każdej sesji). Wbudowany UI i funkcje agenta są wyłączone.
-2. **Model (`Qwen3.5-9B`, kwantyzacja `Q5_K_M`)**  
-   Dobry kompromis między jakością odpowiedzi, szybkością generacji a zużyciem pamięci na karcie 16 GiB VRAM.
-3. **Interfejs czatu (Open WebUI)**  
-   Lokalny panel w przeglądarce połączony wyłącznie z lokalnym silnikiem `llama.cpp`.
-4. **Kontroler (`Private AI Tray` + PowerShell 7)**  
-   Lekka aplikacja WinForms (.NET Framework 4.8) w zasobniku systemowym oraz skrypty orkiestrujące, które:
-   - wybierają profil kontekstu (`Fast` **8 192**, `Standard` **16 384**, `Long` **32 768** tokenów),
-   - sprawdzają sumy kontrolne **SHA-256** modelu i silnika przed uruchomieniem,
-   - testują, czy API odrzuca żądania bez klucza (`HTTP 401`),
-   - weryfikują rzeczywisty rozmiar okna (`GET /props` -> `default_generation_settings.n_ctx`),
-   - monitorują zwolnienie pamięci VRAM po zamknięciu sesji.
+## Co pokazały pomiary
 
-## Profile i wyniki (sprzęt testowy)
+Ryzen 7 5700X, 64 GB RAM, RTX 5070 Ti, llama.cpp b13368 i Qwen3.5-9B Q5_K_M. W każdej próbie użyłem pamięci KV w FP16 i wypełniłem około 75% okna. Test działał bez Open WebUI.
 
-Testy wykonałem na komputerze: **Ryzen 7 5700X, 64 GiB RAM, RTX 5070 Ti (16 GiB VRAM)**.
+| Profil | Tokeny wejścia | Generacja (tok/s) | Minimum wolnej VRAM (MiB) |
+| --- | ---: | ---: | ---: |
+| 32K | 24 605 | 102,45 | 5383 |
+| 64K | 49 175 | 91,62 | 4343 |
+| 96K | 73 759 | 84,13 | 3287 |
+| 128K | 98 329 | 76,89 | 2230 |
 
-| Profil | Okno kontekstu (`n_ctx`) | Krótka generacja (mediana) | Długie wejście | Długa generacja | Min. wolny VRAM |
-|---|---:|---:|---:|---:|---:|
-| Fast | 8 192 | 117,59 tok/s | 6 144 tok | 114,13 tok/s | 5 887 MiB |
-| Standard | 16 384 | 117,58 tok/s | 12 288 tok | 110,96 tok/s | 5 625 MiB |
-| Long | 32 768 | 117,74 tok/s | 24 576 tok | 104,53 tok/s | 5 097 MiB |
+Wszystkie cztery próby zakończyły się poprawnym odczytem trzech wartości, zwolnieniem portów i odzyskaniem VRAM. To pojedyncze pomiary z różną długością wejścia. Nie sprawdzałem w nich jakości odpowiedzi przy pełnym oknie ani częstości halucynacji.
 
-## Co się okazało podczas diagnostyki
+## PDF i licznik tokenów
 
-W trakcie pracy trafiłem na sytuację, w której długa rozmowa zaczęła być odrzucana z limitem `16 384` tokenów mimo oczekiwanego profilu `Long` (`32 768`). Zamiast zgadywać, przygotowałem skrypt audytowy **tylko do odczytu**, który bez zatrzymywania procesów i bez ujawniania sekretów sprawdził:
-- zgodność wersji `PrivateAI.exe` i skryptów z manifestem `SHA-256`,
-- zapisany profil (`LastProfile`),
-- faktyczne drzewo procesów (`Tray` -> `pwsh` -> `llama-server` oraz `Open WebUI`),
-- argument `--ctx-size` uruchomionego serwera.
+Panel przekazuje wyodrębniony tekst dokumentów do rozmowy bez modelu embeddingowego. Sprawdziłem przesłanie czterech PDF-ów. Skany wymagają osobnego OCR. Po odpowiedzi panel pokazuje wykorzystanie kontekstu. W jednej rozmowie 23 215 tokenów wejścia i 6179 odpowiedzi zajęło 29 394 z 98 304 tokenów. Pozostałe 68 910 to stan po tej odpowiedzi. Kolejne załączniki też zużyją miejsce.
 
-Dzięki temu udało się potwierdzić, że wersja `EN 1.2` jest spójna z manifestem i w bieżącej sesji uruchamia się poprawnie z `-Profile Long` i `--ctx-size=32768`, a wcześniejszy błąd pochodził ze starszej sesji.
+## Gdzie kończy się ten etap
 
-## Czego się nauczyłem
+W zadaniu programistycznym model trafnie wybrał największy dopuszczalny profil, ale wygenerowana funkcja zwracała inny format danych, niż zakładał jej własny test. Dlatego kod z odpowiedzi sprawdzam osobno.
 
-- **Pojemność to nie to samo co zajętość:** `32 768` tokenów to około 20–25 tys. słów (~40–60 stron tekstu), ale w Open WebUI każda kolejna wiadomość wysyła całą historię wątku. Gdy temat robi się bardzo długi, lepiej zacząć nowy czat z krótkim streszczeniem.
-- **Twardy sufit VRAM:** na karcie 16 GiB okno `32K` to bardzo wygodny kompromis między pojemnością, prędkością (ponad 100 tok/s) a bezpieczeństwem pamięci (ponad 5 GiB wolnego zapasu).
-- **Weryfikacja stanu:** przy lokalnych narzędziach warto wyraźnie rozdzielać to, co użytkownik *wybrał*, od tego, co *faktycznie potwierdził serwer*.
+Prace wstrzymałem na wersji rozwojowej 1.3.0-dev4. Do sprawdzenia po powrocie pozostaje między innymi dłuższa praca z Open WebUI i profilem Ultra.
 
-## Bezpieczeństwo i prywatność
-
-- Wszystkie usługi nasłuchują wyłącznie na `127.0.0.1`.
-- Brak autostartu i brak zdalnego dostępu.
-- Baza czatu, hasła i tokeny sesji nie trafiają do repozytorium ani do logów.
+[Kod, instrukcje i testy na GitHubie](https://github.com/r0lo16/private-ai-workstation./pull/1)

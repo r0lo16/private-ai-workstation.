@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Diagnostics;
 using System.IO;
+using System.IO.MemoryMappedFiles;
 using System.Net.NetworkInformation;
 using System.Linq;
 using System.Threading;
@@ -10,21 +11,26 @@ using System.Runtime.InteropServices;
 
 using System.Threading.Tasks;
 
+[assembly: System.Reflection.AssemblyVersion("1.3.0.3")]
 sealed class PrivateAI : ApplicationContext {
-    const string Title="Private AI", Url="http://127.0.0.1:18090/";
+    const string Title="Private AI 1.3 dev4";
     const string Base=@"D:\private-ai-workstation\webui08\";
     readonly string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"AI-08");
     readonly string pwsh=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"PowerShell","7","pwsh.exe");
     readonly NotifyIcon tray=new NotifyIcon();
     readonly ContextMenuStrip menu=new ContextMenuStrip();
     readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer {Interval=750};
-    readonly ToolStripMenuItem[] choices=new ToolStripMenuItem[3];
-    readonly string[] profiles={"Fast","Standard","Long"};
+    static readonly string[] profiles={"Fast","Standard","Long","Extended","Advanced","Ultra"};
+    static readonly string[] capacities={"8,192","16,384","32,768","65,536","98,304","131,072"};
+    readonly ToolStripMenuItem[] choices=new ToolStripMenuItem[profiles.Length];
     string profile="Long", state="Idle · AI is off in this app", details="";
-    ToolStripMenuItem head,start,open,stop,select,plan,install,gpu,quit;
+    ToolStripMenuItem head,start,open,stop,select,plan,install,gpu,quit,thinkingItem;
+    bool thinking;
+    string SessionArgs { get {return "-Profile "+profile+(thinking?" -Thinking":"");} }
     Process session,setup;
-    EventWaitHandle cancel,ready,recovered;
-    bool stopping,started,exiting,openWhenReady;
+    MemoryMappedFile resultMap;
+    EventWaitHandle cancel,ready,recovered,canceled,openRequest;
+    bool operatorRequested,stopping,started,exiting,openWhenReady;
     Icon[] icons;
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
     static Icon Dot(Color color) {
@@ -52,11 +58,21 @@ sealed class PrivateAI : ApplicationContext {
     }
     bool Installed {get {return File.Exists(Base+"installed.txt");}}
     bool Live {get {return session!=null && !session.HasExited && !stopping && ready.WaitOne(0);}}
-    string Label {get {return profile+" · "+(profile=="Long"?"32,768":profile=="Fast"?"8,192":"16,384");}}
+    string Label {get {return profile+" · "+capacities[Array.IndexOf(profiles,profile)];}}
     void Refresh() {
         bool idle=session==null && setup==null;
+        if(idle) {
+            try {
+                if(Ports()!="") {idle=false;head.Text="Port busy · read only";}
+                else head.Text=state;
+            } catch {idle=false;head.Text="Ports unknown · read only";}
+        }
         bool installed=Installed;
         start.Available=idle && installed; select.Available=idle && installed;
+        thinkingItem.Available=installed;
+        thinkingItem.Enabled=idle;
+        thinkingItem.Text="Thinking  ·  "+(thinking?"On":"Off");
+        thinkingItem.Checked=thinking;
         open.Available=(idle && installed) || Live;
         open.Text=idle?"Start AI and open chat":"Open chat";
         stop.Available=session!=null && !stopping;
@@ -66,7 +82,7 @@ sealed class PrivateAI : ApplicationContext {
         plan.Text=Installed?"Check readiness":"Check installation requirements";
         start.Text="Start AI  ·  "+Label;
         select.Text="Profile  ·  "+profile;
-        for(int i=0;i<3;i++) choices[i].Checked=profile==profiles[i];
+        for(int i=0;i<profiles.Length;i++) choices[i].Checked=profile==profiles[i];
     }
     static string Ports() {
         var ports=IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Where(e=>e.Port==18089 || e.Port==18090).Select(e=>e.Port).Distinct().ToArray();
@@ -74,6 +90,9 @@ sealed class PrivateAI : ApplicationContext {
     }
     Process Launch(string script,string args,bool visible,bool keep,string id) {
         if(!File.Exists(pwsh)) throw new Exception("PowerShell 7 x64 is required at "+pwsh);
+        if(script=="Start-PrivateAI" && (!File.Exists(Path.Combine(folder,"Session.ps1")) ||
+            !File.Exists(Path.Combine(folder,"Diagnostics.ps1")) || !File.Exists(Path.Combine(folder,"SessionJob.cs"))))
+            throw new Exception("Use the complete AI-08 folder from version 1.3.0-dev4.");
         string file=Path.Combine(folder,script+".ps1");
         if(!File.Exists(file)) throw new Exception("Extract the AI-08 folder next to PrivateAI.exe.");
         var psi=new ProcessStartInfo(pwsh,"-NoLogo -NoProfile "+(keep?"-NoExit ":"")+"-File \""+file+"\" "+args) {
@@ -86,38 +105,59 @@ sealed class PrivateAI : ApplicationContext {
     void Check(bool apply) {
         if(session!=null || setup!=null || (apply && Installed))return;
         if(apply && !Confirm("Download and install Open WebUI on drive D?\nConfirm that NSM research is paused. Close the installer window when finished."))return;
-        setup=Launch(Installed?"Start-PrivateAI":"Install-WebUI",apply?"-Apply -ResearchIdle":Installed?"-Profile "+profile:"",true,true,null);
+        setup=Launch(Installed?"Start-PrivateAI":"Install-WebUI",apply?"-Apply -ResearchIdle":Installed?SessionArgs:"",true,true,null);
         ShowState("Close PowerShell when finished",1,false);
         timer.Start();
     }
     EventWaitHandle Signal(string id,string name) {
         return new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\PAW08-"+id+"-"+name);
     }
+    internal static string ReadResult(MemoryMappedFile map) {
+        try {
+            using(var view=map.CreateViewAccessor(0,1024,MemoryMappedFileAccess.Read)) {
+                int count=view.ReadInt32(0);
+                if(count>0 && count<=1020) {
+                    var bytes=new byte[count];
+                    view.ReadArray(4,bytes,0,count);
+                    return System.Text.Encoding.ASCII.GetString(bytes);
+                }
+            }
+        } catch { }
+        return "Controller report unavailable.";
+    }
     void Release() {
-        foreach(var ev in new[]{ready,cancel,recovered}) if(ev!=null)ev.Dispose();
-        ready=cancel=recovered=null;
+        if(resultMap!=null) resultMap.Dispose();
+        resultMap=null;
+        foreach(var ev in new[]{ready,cancel,recovered,canceled,openRequest}) if(ev!=null)ev.Dispose();
+        ready=cancel=recovered=canceled=openRequest=null;
     }
     void Start(bool withChat) {
         if(session!=null || setup!=null || !Installed)return;
         var ports=Ports();if(ports!=""){Info(ports+". Check the active session. Other apps were left running.");return;}
         bool first=!File.Exists(Base+"account.ok");
-        if(!Confirm("The "+profile+" profile uses GPU memory until the session stops.\n\n"+(first?"Set your password in PowerShell on first launch.\n\n":"")+"Will NSM research stay paused throughout this AI session?"))return;
+        if(!Confirm((profile=="Ultra"?"Experimental 128K. Limited GPU headroom. Monitor VRAM during chat.\n\n":"")+"The "+profile+" profile uses GPU memory until the session stops.\n\n"+(first?"Set your password in PowerShell on first launch.\n\n":"")+"Will NSM research stay paused throughout this AI session?"))return;
         string id=Guid.NewGuid().ToString("N");
         try {
-            cancel=Signal(id,"stop");ready=Signal(id,"ready");recovered=Signal(id,"free");
-            session=Launch("Start-PrivateAI","-Apply -ResearchIdle -Profile "+profile,first,false,id);
+            resultMap=MemoryMappedFile.CreateNew(@"Local\PAW08-"+id+"-dev4",1024);
+            openRequest=Signal(id,"open");
+            canceled=Signal(id,"canceled");cancel=Signal(id,"stop");ready=Signal(id,"ready");recovered=Signal(id,"free");
+            session=Launch("Start-PrivateAI","-Apply -ResearchIdle "+SessionArgs,first,false,id);
         } catch {Release();throw;}
-        started=stopping=false;openWhenReady=withChat;details="";
+        operatorRequested=started=stopping=false;openWhenReady=withChat;details="";
         ShowState(first?"Starting · set password in PowerShell":"Starting · "+profile,1);
         timer.Start();
     }
     void Stop() {
         if(session==null || stopping)return;
-        stopping=true;cancel.Set();ShowState("Stopping · checking VRAM",1);
+        operatorRequested=true;stopping=true;cancel.Set();ShowState("Stopping · checking VRAM",1);
     }
     void Browser() {
         if(!Live){Info(state+"\n"+details);return;}
-        try {Process.Start(new ProcessStartInfo(Url){UseShellExecute=true});} catch {Info("Open "+Url+" in your browser.");}
+        // The controller rechecks both listener PIDs before opening the URL.
+        openRequest.Set();
+    }
+    internal static bool SuccessfulStop(bool requested,int code,bool clean) {
+        return requested && code==0 && clean;
     }
     void Tick() {
         if(setup!=null){
@@ -135,13 +175,27 @@ sealed class PrivateAI : ApplicationContext {
         }
         timer.Stop();
         bool clean=recovered.WaitOne(0);
+        bool skipped=canceled.WaitOne(0);
         int code=session.ExitCode;
+        string report=ReadResult(resultMap);
         session.Dispose();session=null;Release();
-        try {if(Ports()!="")clean=false;}catch{clean=false;}
-        details="Controller exit code "+code+". "+(clean?"Ports are free. VRAM is back within the 512 MiB tolerance.":"Check GPU and ports, then select Check readiness.");
-        bool ok=clean && (code==0 || stopping);
-        ShowState(ok?"AI stopped · VRAM recovered":"Check session and GPU",ok?0:3);
-        if(!ok) Info(details+"\nIf this happens again, run Start-PrivateAI.ps1 from PowerShell as described in the guide.");
+        bool portsFree=false;
+        try {portsFree=Ports()=="";}catch{}
+        clean=clean && portsFree;
+        if(!portsFree) report+="\nTray port check failed.";
+        details="Controller exit code "+code+"\n"+report;
+        bool ok=SuccessfulStop(operatorRequested,code,clean);
+        if(operatorRequested && skipped && code==0) {
+            details="No engine was launched.";
+            ShowState("Startup canceled",0);
+            if(exiting) ExitThread();
+            exiting=false;
+            return;
+        }
+        bool timeout=portsFree && report.Contains("WEBUI_STOPPED") && report.Contains("VRAM_RECOVERY_TIMEOUT") && report.Contains("ENGINE_STOPPED")
+            && report.Contains("JOB_EMPTY") && report.Contains("PORTS_FREE") && report.Contains("OPERATOR_STOP");
+        ShowState(ok?"AI stopped · VRAM recovered":timeout?"AI stopped · VRAM unconfirmed":"Check session and GPU",ok?0:3);
+        if(!ok) Info(details+"\nKeep research paused. Check GPU and ports.");
         if(exiting && ok) ExitThread();
         exiting=false;
     }
@@ -174,9 +228,10 @@ sealed class PrivateAI : ApplicationContext {
         menu.Items.Add(new ToolStripSeparator());
         start=Item("Start AI",()=>Start(false));open=Item("Open chat",()=>{if(session==null)Start(true);else Browser();});
         select=Item("Profile",()=>{});
-        for(int i=0;i<3;i++){
+        thinkingItem=Item("Thinking",()=>{if(session==null && setup==null){thinking=!thinking;Refresh();}});
+        for(int i=0;i<profiles.Length;i++){
             int n=i;
-            choices[n]=new ToolStripMenuItem(profiles[n]+"   ·   "+new[]{"8,192","16,384","32,768"}[n]+" tokens");
+            choices[n]=new ToolStripMenuItem(profiles[n]+"   ·   "+capacities[n]+" tokens"+(profiles[n]=="Ultra"?" (experimental)":""));
             choices[n].Click+=(s,e)=>{profile=profiles[n];Refresh();
                 try { Microsoft.Win32.Registry.SetValue(@"HKEY_CURRENT_USER\Software\PrivateAITray","LastProfile",profile); }
                 catch {Info("Profile selected for this session only.");}};

@@ -1,15 +1,15 @@
 # Gotowe pola do formularza na stronie (Dawid Roliński | Redakcja)
 
-- **Tytuł:** `Private AI Workstation — lokalny LLM z kontrolą VRAM i oknem 32K`
+- **Tytuł:** `Private AI Workstation — od 8K do 128K na RTX 5070 Ti`
 - **Adres wpisu:** `private-ai-workstation`
-- **Krótki opis na karcie:** `Lokalne stanowisko AI na Windows 11 z llama.cpp, Open WebUI i kontrolerem Tray, które działa wyłącznie na 127.0.0.1 i zwalnia VRAM jednym kliknięciem.`
+- **Krótki opis na karcie:** `Sześć profili kontekstu, lokalna obsługa PDF i licznik tokenów. Sprawdziłem, ile pamięci zostaje przy 128K na karcie 16 GB.`
 - **Kategoria:** `AI / Self-hosting`
 - **Tagi po przecinku:** `local-llm, privacy, gpu, windows, powershell`
 - **Technologie po przecinku:** `llama.cpp, Qwen3.5-9B, Open WebUI, PowerShell 7, C#, WinForms, CUDA`
 - **Środowisko:** `Laboratorium`
 - **Grafika karty:** `Serwery` (lub odpowiednia dla AI/serwera lokalnego)
 - **Kolejność:** `100`
-- **Adres repozytorium GitHub:** *(wklej link po utworzeniu repozytorium)*
+- **Adres repozytorium GitHub:** https://github.com/r0lo16/private-ai-workstation./pull/1
 - **Informacja do potwierdzenia (opcjonalna):** `Wyniki pochodzą z syntetycznego benchmarku na RTX 5070 Ti (16 GiB VRAM).`
 - **Schemat • jeden węzeł na linię, nazwa | opis:**
 ```text
@@ -24,45 +24,37 @@ Kontroler | Private AI Tray + PowerShell 7
 
 ## TEKST MARKDOWN
 
-```markdown
-## Problem i cel
+## Od 32K do 128K na jednej karcie
 
-Chciałem uruchamiać lokalny model językowy na Windows 11 **bez chmury, zewnętrznych API i telemetrii**, a jednocześnie zachować pełną kontrolę nad pamięcią karty graficznej (16 GiB VRAM). Celem było stworzenie lekkiego stanowiska, które:
+Czy na RTX 5070 Ti z 16 GB VRAM warto ustawić 128K na stałe? W moim teście model odnalazł trzy wskazane wartości wśród 98 329 tokenów wejścia. Przy najniższym odczycie pozostało jednak tylko 182 MiB ponad przyjęty próg 2048 MiB. Dlatego do zwykłych rozmów zostawiłem 32K, a 128K oznaczyłem jako eksperymentalne.
 
-- działa wyłącznie na loopbacku (`127.0.0.1`),
-- pozwala wybrać rozmiar okna kontekstu (`8K` / `16K` / `32K`),
-- przed startem panelu weryfikuje integralność plików, autoryzację API i realny rozmiar kontekstu,
-- zatrzymuje sesję jednym kliknięciem i sprawdza odzyskanie pamięci VRAM.
+## Jak działa stanowisko
 
-## Architektura
+Na Windows 11 uruchamiam sesję ręcznie z ikony Tray. PowerShell sprawdza SHA-256 silnika i modelu, właścicieli portów, odrzucenie zapytań bez klucza oraz rozmiar kontekstu zgłaszany przez serwer. llama.cpp udostępnia API na 127.0.0.1:18089, a Open WebUI działa na 127.0.0.1:18090. Po zatrzymaniu kontroler sprawdza zwolnienie portów i powrót wolnej pamięci GPU do poziomu sprzed sesji z tolerancją 512 MiB.
 
-Całość rozdzieliłem na lekkie warstwy działające lokalnie:
+W wersji 1.3.0-dev4 mogę wybrać Fast 8K, Standard 16K, Long 32K, Extended 64K, Advanced 96K lub Ultra 128K. Przed startem wybieram też tryb Thinking. Domyślnie jest wyłączony.
 
-- **Private AI Tray** (`C#`, WinForms, `.NET Framework 4.8`) — ikona w zasobniku systemowym do wyboru profilu, uruchamiania i bezpiecznego zatrzymywania sesji.
-- **Orkiestracja** (`PowerShell 7`) — skrypty startowe, zatrzymujące i audytowe (tylko do odczytu).
-- **Silnik inferencji** (`llama.cpp` / `llama-server`, CUDA) — nasłuch na `127.0.0.1:18089` z wymuszoną autoryzacją `Bearer` i losowym kluczem generowanym dla każdej sesji.
-- **Model** (`Qwen3.5-9B`, `Q5_K_M GGUF`) — dobry kompromis między jakością, szybkością i zużyciem VRAM.
-- **Panel czatu** (`Open WebUI`) — lokalny interfejs w przeglądarce na `127.0.0.1:18090`.
+## Co pokazały pomiary
 
-## Implementacja
+Ryzen 7 5700X, 64 GB RAM, RTX 5070 Ti, llama.cpp b13368 i Qwen3.5-9B Q5_K_M. W każdej próbie użyłem pamięci KV w FP16 i wypełniłem około 75% okna. Test działał bez Open WebUI.
 
-Kontroler przed udostępnieniem panelu wykonuje serię sprawdzeń:
+| Profil | Tokeny wejścia | Generacja (tok/s) | Minimum wolnej VRAM (MiB) |
+| --- | ---: | ---: | ---: |
+| 32K | 24 605 | 102,45 | 5383 |
+| 64K | 49 175 | 91,62 | 4343 |
+| 96K | 73 759 | 84,13 | 3287 |
+| 128K | 98 329 | 76,89 | 2230 |
 
-1. **Integralność plików** — weryfikacja sum kontrolnych `SHA-256` silnika i modelu.
-2. **Profile kontekstu** — `Fast` (`8 192`), `Standard` (`16 384`), `Long` (`32 768` tokenów). Wybór użytkownika zapisywany jest w `HKCU\Software\PrivateAITray\LastProfile`.
-3. **Weryfikacja bezpieczeństwa** — test `HTTP 401` na `/tokenize` bez klucza API.
-4. **Weryfikacja kontekstu** — autoryzowane zapytanie `GET /props` i sprawdzenie `default_generation_settings.n_ctx`. Przy niezgodności start jest przerywany.
-5. **Audyt tylko do odczytu** — osobny skrypt `Audit-PrivateAI.ps1` sprawdza wersję aplikacji, zgodność plików z manifestem `reference.json`, właścicieli portów `18089`/`18090` oraz argument `--ctx-size` bez zatrzymywania procesów i bez ujawniania sekretów.
+Wszystkie cztery próby zakończyły się poprawnym odczytem trzech wartości, zwolnieniem portów i odzyskaniem VRAM. To pojedyncze pomiary z różną długością wejścia. Nie sprawdzałem w nich jakości odpowiedzi przy pełnym oknie ani częstości halucynacji.
 
-## Rezultat
+## PDF i licznik tokenów
 
-Testy na **Ryzen 7 5700X, 64 GiB RAM, RTX 5070 Ti (16 GiB VRAM)**:
+Panel przekazuje wyodrębniony tekst dokumentów do rozmowy bez modelu embeddingowego. Sprawdziłem przesłanie czterech PDF-ów. Skany wymagają osobnego OCR. Po odpowiedzi panel pokazuje wykorzystanie kontekstu. W jednej rozmowie 23 215 tokenów wejścia i 6179 odpowiedzi zajęło 29 394 z 98 304 tokenów. Pozostałe 68 910 to stan po tej odpowiedzi. Kolejne załączniki też zużyją miejsce.
 
-| Profil | Okno (`n_ctx`) | Krótka generacja | Długie wejście | Długa generacja | Min. wolny VRAM |
-|---|---:|---:|---:|---:|---:|
-| Fast | 8 192 | 117,59 tok/s | 6 144 tok | 114,13 tok/s | 5 887 MiB |
-| Standard | 16 384 | 117,58 tok/s | 12 288 tok | 110,96 tok/s | 5 625 MiB |
-| Long | 32 768 | 117,74 tok/s | 24 576 tok | 104,53 tok/s | 5 097 MiB |
+## Gdzie kończy się ten etap
 
-Okno **32 768 tokenów** okazało się optymalnym kompromisem — zapewnia ponad **100 tok/s** i ponad **5 GiB** zapasu VRAM przy pełnej prywatności. Po zatrzymaniu sesji porty są zwalniane, a kontroler potwierdza powrót wolnej pamięci GPU w tolerancji `512 MiB`.
-```
+W zadaniu programistycznym model trafnie wybrał największy dopuszczalny profil, ale wygenerowana funkcja zwracała inny format danych, niż zakładał jej własny test. Dlatego kod z odpowiedzi sprawdzam osobno.
+
+Prace wstrzymałem na wersji rozwojowej 1.3.0-dev4. Do sprawdzenia po powrocie pozostaje między innymi dłuższa praca z Open WebUI i profilem Ultra.
+
+[Kod, instrukcje i testy na GitHubie](https://github.com/r0lo16/private-ai-workstation./pull/1)

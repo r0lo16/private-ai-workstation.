@@ -1,6 +1,11 @@
 function Get-PanelSockets {
     Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq 18090
 }
+function Assert-PanelOwner {
+    $listeners=@(Get-PanelSockets)
+    if ($ui.HasExited -or $listeners.Count -ne 1 -or $listeners[0].OwningProcess -ne $ui.Id -or
+        $listeners[0].LocalAddress -ne '127.0.0.1') { throw 'Could not verify the local WebUI listener.' }
+}
 function Test-PanelInstall {
     foreach ($path in @($base,"$base\packages","$base\data","$base\python","$base\installed.txt","$base\packages\open_webui\frontend\index.html")) {
         if (!(Test-Entry $path)) { throw 'Run Install-WebUI.ps1 first.' }
@@ -33,11 +38,15 @@ function Start-Panel {
     $ui=$null
     try {
         Assert-Owner
-        if (@(Get-PanelSockets).Count -or $stop.WaitOne(0)) {throw 'WebUI startup canceled.'}
+        Assert-SessionActive
+        if (@(Get-PanelSockets).Count) {throw 'WebUI startup canceled.'}
         $ui=[Diagnostics.Process]::Start($uiInfo)
+        $report.PanelPid=$ui.Id
+        $report.Panel='WEBUI_RUNNING'
+        $job.Attach($ui)
         $outTask=$ui.StandardOutput.BaseStream.CopyToAsync([IO.Stream]::Null)
         $errTask=$ui.StandardError.BaseStream.CopyToAsync([IO.Stream]::Null)
-        $secrets=@{token=$token}
+        $secrets=@{token=$token;context=$actual;thinking=[bool]$Thinking}
         if ($password) { $secrets.password=[Net.NetworkCredential]::new('',$password).Password }
         $ui.StandardInput.WriteLine(($secrets | ConvertTo-Json -Compress))
         $ui.StandardInput.Flush()
@@ -45,8 +54,10 @@ function Start-Panel {
         "Starting Open WebUI | PID=$($ui.Id) | waiting for readiness"
         $watch=[Diagnostics.Stopwatch]::StartNew()
         $ready=$false
-        while (!(Test-TrayStop) -and !$stop.WaitOne(1000)) {
+        while ($true) {
+            $null=$stop.WaitOne(1000)
             if ($ui.HasExited) {throw "Open WebUI exited with code $($ui.ExitCode)."}
+            Assert-SessionActive
             Assert-Owner
             $sockets=@(Get-PanelSockets)
             if (!$ready -and $watch.Elapsed.TotalSeconds -gt 240) {throw 'WebUI startup timed out.'}
@@ -56,25 +67,57 @@ function Start-Panel {
                 $res=Wait-LocalTask ($http.GetAsync("$url/ready"))
                 if ([int]$res.StatusCode -eq 503) {continue}
                 if (!$res.IsSuccessStatusCode) {throw 'WebUI readiness check failed.'}
+                Assert-PanelOwner
                 $config=(Wait-LocalTask ($http.GetStringAsync("$url/api/config"))) | ConvertFrom-Json -AsHashtable
                 if ($config.version -ne '0.14.3' -or $config.features.auth -ne $true -or $config.features.enable_signup -ne $false -or $config['onboarding']) {throw 'Could not verify the version, account or registration settings.'}
+                Assert-SessionActive
+                Assert-Owner
+                Assert-PanelOwner
                 if (!(Test-Entry "$base\account.ok")) { Write-Exclusive "$base\account.ok" ([byte[]]@(1)) }
+                if ($ctx -ge 65536) { Assert-ProfileMemory $ctx (Get-FreeVRAM) -Loaded }
+                $report.ReadyGpu=Get-GpuSnapshot
+                $report.Session='SESSION_FAILED'
                 $ready=$true
                 if ($trayReady) { $null=$trayReady.Set() }
                 "PANEL OK | $url | login admin@example.com | model private-qwen"
-                'Run Stop-PrivateAI.ps1 in another window to stop. Closing the tab keeps GPU memory allocated.'
+                if ($trayReady) { 'Stop this session from its tray icon.' }
+                else { "Run Stop-PrivateAI.ps1 -SessionId $sessionId in another window." }
+            }
+            if ($openRequest -and $openRequest.WaitOne(0)) {
+                $null=$openRequest.Reset()
+                Assert-Owner
+                Assert-PanelOwner
+                Assert-SessionActive
+                $browser=[Diagnostics.ProcessStartInfo]::new($url)
+                $browser.UseShellExecute=$true
+                try {
+                    $window=[Diagnostics.Process]::Start($browser)
+                    if ($window) { $window.Dispose() }
+                } catch { "Browser unavailable. Open $url manually." }
             }
         }
+    } catch [OperationCanceledException] {
+        if ($_.Exception.Data['PrivateAIStop']) { $report.Session='OPERATOR_STOP' }
+        throw
     } finally {
         if ($trayReady) { $null=$trayReady.Reset() }
         $http.Dispose()
         if ($ui) {
-            if (!$ui.HasExited) {
-                try { $ui.StandardInput.Close() } catch {}
-                if (!$ui.WaitForExit(20000)) { $ui.Kill($true); $null=$ui.WaitForExit(5000); 'WARNING | WebUI was forcibly closed.' }
-            }
-            $ui.Dispose()
+            $report.Panel='WEBUI_SHUTDOWN_FAILED'
+            try {
+                if ($ui.HasExited) { throw 'WebUI exited unexpectedly.' }
+                $ui.StandardInput.Close()
+                if (!$ui.WaitForExit(20000)) {
+                    $report.Panel='WEBUI_SHUTDOWN_TIMEOUT'
+                    $ui.Kill($true)
+                    if (!$ui.WaitForExit(5000)) { throw 'WebUI shutdown unconfirmed.' }
+                    $report.Panel='WEBUI_FORCED_STOP'
+                    throw 'WebUI required forced shutdown. Check data before restarting.'
+                }
+                if ($ui.ExitCode -ne 0) { throw "WebUI shutdown failed with code $($ui.ExitCode)." }
+            } finally { $ui.Dispose() }
             if (@(Get-PanelSockets).Count) {throw 'Check port 18090 after shutdown.'}
+            $report.Panel='WEBUI_STOPPED'
             'PANEL STOP OK | port 18090 free'
         }
     }

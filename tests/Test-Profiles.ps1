@@ -9,25 +9,17 @@ function Assert-Equal($Actual, $Expected, [string]$Name) {
     "PASS | $Name"
 }
 
-$map = @{ Fast = 8192; Standard = 16384; Long = 32768 }
-Assert-Equal $map['Fast'] 8192 'Profile Fast maps to 8192'
-Assert-Equal $map['Standard'] 16384 'Profile Standard maps to 16384'
-Assert-Equal $map['Long'] 32768 'Profile Long maps to 32768'
-
-function Test-ContextMatch([int]$Expected, [int]$Reported) {
-    if ($Expected -ne $Reported) {
-        return "CONTEXT_MISMATCH | expected=$Expected reported=$Reported"
-    }
-    return "CONTEXT_OK | n_ctx=$Reported"
+. "$PSScriptRoot/../src/AI-08/Session.ps1"
+foreach ($case in @{Fast=8192;Standard=16384;Long=32768;Extended=65536;Advanced=98304;Ultra=131072}.GetEnumerator()) {
+    $ctx=Get-ProfileContext $case.Key
+    Assert-Equal $ctx $case.Value "Profile $($case.Key)"
+    $props=@{default_generation_settings=@{n_ctx=[long]$ctx}}
+    Assert-Equal (Confirm-Context $props $ctx) $case.Value "Server match $ctx"
 }
-
-Assert-Equal (Test-ContextMatch 32768 32768) 'CONTEXT_OK | n_ctx=32768' 'Matching 32K context passes'
-Assert-Equal (Test-ContextMatch 32768 16384) 'CONTEXT_MISMATCH | expected=32768 reported=16384' 'Mismatched 32K vs 16K fails cleanly'
-
-# Verify Start-PrivateAI.ps1 in src/AI-08 contains expected profile mapping and GET /props check.
-$startScript = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\src\AI-08\Start-PrivateAI.ps1') -Raw
-Assert-Equal ($startScript -match 'Fast=8192;Standard=16384;Long=32768') $true 'Start-PrivateAI.ps1 profile map present'
-Assert-Equal ($startScript -match 'default_generation_settings\.n_ctx') $true 'Start-PrivateAI.ps1 verifies n_ctx via /props'
-Assert-Equal ($startScript -match 'if \(\$actual -ne \$ctx\)') $true 'Start-PrivateAI.ps1 aborts on n_ctx mismatch'
-
+foreach ($invalid in 16384,0,-1,'32768',32767.9,$null,2147483648) {
+    $failed=$false
+    try { $null=Confirm-Context @{default_generation_settings=@{n_ctx=$invalid}} 32768 }
+    catch { $failed=$_.Exception.Message -like 'Invalid or mismatched*' }
+    Assert-Equal $failed $true "Reject invalid context [$invalid]"
+}
 "ALL MOCK TESTS PASSED ($passed checks)"
